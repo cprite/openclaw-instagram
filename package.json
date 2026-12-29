@@ -1,0 +1,92 @@
+{
+  "name": "openclaw-instagram",
+  "version": "0.2.0",
+  "description": "Instagram direct messages as an OpenClaw channel. Works with a personal Instagram account through your instagram.com session: no Business account, Facebook Page or Meta app.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "openclaw",
+    "openclaw-plugin",
+    "instagram",
+    "instagram-dm",
+    "channel"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cprite/openclaw-instagram"
+  },
+  "files": [
+    "dist",
+    "openclaw.plugin.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "test": "vitest run",
+    "prepublishOnly": "npm run build"
+  },
+  "peerDependencies": {
+    "openclaw": ">=2026.12.21"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/ws": "8.18.1",
+    "openclaw": "2026.12.23",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2",
+    "vite": "8.3.7"
+  },
+  "openclaw": {
+    "extensions": [
+      "./dist/index.js"
+    ],
+    "setupEntry": "./dist/setup-entry.js",
+    "channel": {
+      "id": "instagram",
+      "label": "Instagram",
+      "selectionLabel": "Instagram (personal account, unofficial)",
+      "detailLabel": "Instagram DMs",
+      "blurb": "Instagram DMs for a personal account, using your instagram.com session.",
+      "aliases": [
+        "ig"
+      ],
+      "docsPath": "https://github.com/cprite/openclaw-instagram#readme",
+      "docsLabel": "instagram",
+      "systemImage": "camera",
+      "setup": {
+        "fields": [
+          {
+            "key": "cookiesFile",
+            "kind": "string",
+            "cli": {
+              "flags": "--cookies-file <path>",
+              "description": "Cookie export of instagram.com (JSON or cookies.txt) for the account"
+            }
+          }
+        ]
+      }
+    },
+    "install": {
+      "clawhubSpec": "clawhub:openclaw-instagram",
+      "npmSpec": "openclaw-instagram",
+      "defaultChoice": "npm",
+      "minHostVersion": ">=2026.12.21"
+    },
+    "compat": {
+      "pluginApi": ">=2026.12.21"
+    },
+    "build": {
+      "openclawVersion": "2026.12.23"
+    }
+  },
+  "dependencies": {
+    "ws": "8.23.4",
+    "zod": "4.6.7"
+  },
+  "homepage": "https://github.com/cprite/openclaw-instagram#readme",
+  "bugs": {
+    "url": "https://github.com/cprite/openclaw-instagram/issues"
+  }
+}

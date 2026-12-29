@@ -1,0 +1,89 @@
+{
+  "id": "instagram",
+  "name": "Instagram",
+  "description": "Instagram direct messages for a personal account, using your instagram.com session.",
+  "activation": {
+    "onStartup": false
+  },
+  "channels": [
+    "instagram"
+  ],
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "channelConfigs": {
+    "instagram": {
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "cookiesFile": {
+            "type": "string"
+          },
+          "dmPolicy": {
+            "type": "string",
+            "enum": [
+              "pairing",
+              "allowlist",
+              "open",
+              "disabled"
+            ]
+          },
+          "allowFrom": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "number"
+              ]
+            }
+          },
+          "respondToRequests": {
+            "type": "boolean"
+          },
+          "dangerouslyAllowNameMatching": {
+            "type": "boolean"
+          },
+          "markSeen": {
+            "type": "boolean"
+          },
+          "statusReactions": {
+            "type": "boolean"
+          },
+          "minSendGapMs": {
+            "type": "number",
+            "minimum": 0
+          },
+          "catchUpMinutes": {
+            "type": "number",
+            "minimum": 0
+          },
+          "textChunkLimit": {
+            "type": "number",
+            "minimum": 100
+          },
+          "defaultTo": {
+            "type": "string"
+          }
+        }
+      },
+      "uiHints": {
+        "cookiesFile": {
+          "label": "Instagram cookies file",
+          "placeholder": "~/.openclaw/credentials/instagram/cookies.json"
+        }
+      }
+    }
+  },
+  "categories": [
+    "channels"
+  ]
+}

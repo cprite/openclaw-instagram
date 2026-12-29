@@ -1,0 +1,175 @@
+# openclaw-instagram
+
+Instagram direct messages as a channel for [OpenClaw](https://github.com/openclaw/openclaw) agents. It works with a
+**personal** Instagram account: no Business or Creator account, no Facebook Page, no Meta app review.
+
+The plugin talks to the same endpoints as instagram.com, signed in with your own browser session. Nothing else has
+to run next to the Gateway.
+
+> Unofficial and not affiliated with Instagram or Meta. Instagram may log out, restrict or ban an account that is
+> automated. Try it on a spare account first, and use it at your own risk.
+
+## Install
+
+```bash
+openclaw plugins install npm:openclaw-instagram
+```
+
+Needs OpenClaw 2026.12.21 or newer.
+
+## Setup
+
+1. Sign in to instagram.com in a desktop browser with the account the agent should use.
+2. Export the site's cookies to a file with a cookie-export extension ("Cookie-Editor" or "Get cookies.txt LOCALLY";
+   JSON or the `cookies.txt` format).
+3. Run the guided setup and choose **Instagram**:
+
+   ```bash
+   openclaw channels add
+   ```
+
+   The setup asks for the path of the export, copies it into the OpenClaw state folder (readable by you only),
+   checks the login and shows `Signed in as @name`. Then it asks who may message the agent. Type usernames; they
+   are turned into Instagram's numeric messaging ids, and the ids are shown.
+
+4. When the setup asks about administration from chat, choose **Set up my operator account** and enter your id
+   from the previous step if the agent should be able to set reminders and scheduled jobs for you.
+5. Restart the Gateway. `openclaw channels status --probe` shows `Instagram default: ... running, connected` when
+   the session works.
+
+On a machine without a terminal session, use flags:
+
+```bash
+openclaw channels add --channel instagram --cookies-file ./instagram-cookies.json
+openclaw config set channels.instagram.allowFrom '["123456789012345"]'
+```
+
+A file that is not a signed-in instagram.com export is refused with the reason.
+
+## Who the agent answers
+
+`channels.instagram.dmPolicy` decides it:
+
+| Value                 | Behaviour                                                                                           |
+| --------------------- | --------------------------------------------------------------------------------------------------- |
+| `allowlist` (default) | Only senders in `allowFrom` get an answer. Everyone else gets no reply at all.                      |
+| `pairing`             | An unknown sender gets a pairing code; approve it with `openclaw pairing approve instagram <code>`. |
+| `open`                | Everyone gets an answer.                                                                            |
+| `disabled`            | Nobody does.                                                                                        |
+
+`allowFrom` takes numeric Instagram messaging ids. This id is not the profile id shown by other tools: Instagram
+only reveals it inside a chat. So a person can be added by username only after they have a chat with the account.
+One message is enough, and it may still be waiting under message requests. Then:
+
+- run `openclaw channels add`, choose Instagram and enter their username under DM access, or
+- read the Gateway log: for a sender who is not allowed, the plugin logs `drop DM sender @name (<id>)` together
+  with the line to add.
+
+Usernames in `allowFrom` only match with `dangerouslyAllowNameMatching: true`, because a username can be changed and
+then claimed by someone else.
+
+Messages from people the account has never talked to arrive in Instagram's **requests** folder. They are ignored
+unless `respondToRequests: true`, because answering accepts the request.
+
+## What works
+
+- One-to-one direct messages in real time, with catch-up after a reconnect or Gateway restart. No message is
+  answered twice.
+- Text replies. Markdown is removed, and replies above 3800 characters are split.
+- Incoming photos are downloaded for the agent. Shared posts and reels arrive as a link.
+- Outgoing images are sent as photos. Other attachment types are sent as a link.
+- Read receipts and progress reactions, see below.
+
+Not supported: group chats, typing indicators, voice messages, more than one Instagram account per Gateway.
+
+## Read receipts and progress reactions
+
+When a message from an allowed sender arrives, the account marks it as seen. While the agent works, its progress is
+shown as a reaction on that message, and each new state replaces the previous one:
+
+| Reaction | Meaning                                    |
+| -------- | ------------------------------------------ |
+| 👀       | Received, waiting for the agent            |
+| 💭       | Thinking                                   |
+| ⚙️       | Running a tool                             |
+| 🌐       | Searching or reading the web               |
+| ⏳       | Still working after a long time            |
+| ✂️       | Shortening a long conversation so it fits  |
+| ⚠️       | The turn failed                            |
+| 🚫       | An action was refused or needs an approval |
+
+The reaction is removed when the answer has been sent. ⚠️ and 🚫 stay, so a failed or refused request remains
+visible. When a long conversation is shortened, the sender also gets one short notice in the chat.
+
+Each change is one more action on the account. Turn the reactions off with `statusReactions: false`, and the read
+receipt with `markSeen: false`.
+
+## Settings
+
+All keys live under `channels.instagram`.
+
+| Key                 | Default                                          | Meaning                                                   |
+| ------------------- | ------------------------------------------------ | --------------------------------------------------------- |
+| `cookiesFile`       | `~/.openclaw/credentials/instagram/cookies.json` | Cookie export for the account.                            |
+| `dmPolicy`          | `allowlist`                                      | See [Who the agent answers](#who-the-agent-answers).      |
+| `allowFrom`         | empty                                            | Numeric messaging ids that may talk to the agent.         |
+| `respondToRequests` | `false`                                          | Answer message requests.                                  |
+| `markSeen`          | `true`                                           | Mark an allowed sender's message as seen when it arrives. |
+| `statusReactions`   | `true`                                           | Show the agent's progress as a reaction on the message.   |
+| `minSendGapMs`      | `1500`                                           | Minimum pause between two outgoing messages.              |
+| `catchUpMinutes`    | `10`                                             | At start, also answer messages from the last N minutes.   |
+
+## Session lifetime
+
+The plugin keeps rotated cookie values in `credentials/instagram/session.json`. When Instagram ends the session,
+the channel reports `Instagram session is not logged in` and stops answering. Export the cookies again and run
+`openclaw channels add --channel instagram --cookies-file <path>`. Sessions that only read and reply have lasted for
+weeks in testing, while bursts of account changes have ended them within a day.
+
+## Limit what the agent can do
+
+Anyone on the access list can instruct this agent from Instagram, so give it as little power as the job needs.
+
+On a CLI runtime such as `claude-cli`, the `tools.allow` / `tools.deny` lists do **not** stop the CLI's own shell,
+file and web tools. The exec policy does:
+
+```json5
+agents: { entries: { main: { tools: {
+  profile: "messaging",
+  deny: ["group:fs", "group:runtime", "browser", "gateway", "nodes"],
+  exec: { security: "deny" },
+} } } }
+```
+
+After changing it, ask the agent over a direct message to run a command and to read a file, and check that both
+are refused.
+
+## Instagram tools for the agent
+
+The plugin itself only lets the agent chat. To let it look things up or act on Instagram (profiles, posts,
+followers, likes, publishing), add the MCP server of
+[Open Instagram API](https://github.com/cprite/open-instagram-api) and filter its tools:
+
+```json5
+mcp: { servers: { instagram: {
+  command: "uvx",
+  args: ["open-instagram-api", "mcp"],
+  toolFilter: { include: ["search", "get_profile", "get_user_media", "get_followers", "get_post", "get_comments"] },
+} } }
+```
+
+The `minimal` tool profile hides MCP tools; use `messaging` or `coding`. There is no approval step for write tools
+on most runtimes, so every sender you allow can make the agent use whatever tools you include. Leave the tools that
+read other chats out unless the agent talks only to you.
+
+## Development
+
+```bash
+npm install
+npm run typecheck
+npm test
+npm run build
+openclaw --profile dev plugins install --link .
+```
+
+MIT
