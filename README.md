@@ -96,7 +96,6 @@ shown as a reaction on that message, and each new state replaces the previous on
 
 | Reaction | Meaning                                    |
 | -------- | ------------------------------------------ |
-| 👀       | Received, waiting for the agent            |
 | 💭       | Thinking                                   |
 | ⚙️       | Running a tool                             |
 | 🌐       | Searching or reading the web               |
