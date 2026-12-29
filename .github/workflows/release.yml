@@ -1,0 +1,86 @@
+name: release
+# Publishes to npm and ClawHub when the version in package.json is one the registry does not have yet.
+# Both use trusted publishing (GitHub's identity token), so no registry token is stored in this repository.
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      npm: ${{ steps.plan.outputs.npm }}
+      clawhub: ${{ steps.plan.outputs.clawhub }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm install --legacy-peer-deps --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm pack
+      - id: plan
+        name: Decide what still needs this version
+        run: |
+          name="$(node -p "require('./package.json').name")"
+          version="$(node -p "require('./package.json').version")"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          if npm view "${name}@${version}" version >/dev/null 2>&1; then npm=false; else npm=true; fi
+          versions="$(curl -fsS "https://clawhub.ai/api/v1/packages/${name}/versions" || echo '{"items":[]}')"
+          if node -e "process.exit(JSON.parse(process.argv[1]).items.some((i) => i.version === process.argv[2]) ? 0 : 1)" "${versions}" "${version}"; then clawhub=false; else clawhub=true; fi
+          echo "npm=${npm}" >> "$GITHUB_OUTPUT"
+          echo "clawhub=${clawhub}" >> "$GITHUB_OUTPUT"
+          echo "${name}@${version}: publish to npm=${npm}, to ClawHub=${clawhub}" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: "*.tgz"
+          if-no-files-found: error
+  npm:
+    needs: build
+    if: needs.build.outputs.npm == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+      - run: npm install -g npm@latest
+      - run: npm publish ./*.tgz --access public --ignore-scripts
+  clawhub:
+    needs: build
+    if: needs.build.outputs.clawhub == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+      - run: tar xzf ./*.tgz
+      - name: Publish the built package to ClawHub
+        run: >
+          npx --yes clawhub@0.28.3 package publish ./package
+          --source-repo "${{ github.repository }}"
+          --source-commit "${{ github.sha }}"
+          --source-ref "${{ github.ref_name }}"
+          --changelog "Release ${{ needs.build.outputs.version }}"
