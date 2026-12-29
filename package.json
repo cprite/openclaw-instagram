@@ -1,7 +1,7 @@
 {
   "name": "openclaw-instagram",
-  "version": "0.3.0",
-  "description": "Instagram direct messages as an OpenClaw channel. Works with a personal Instagram account through your instagram.com session: no Business account, Facebook Page or Meta app.",
+  "version": "0.3.1",
+  "description": "Talk to your OpenClaw agent over Instagram DMs. No Business account, no Facebook Page, no Meta app review: it works with a personal Instagram account.",
   "type": "module",
   "license": "MIT",
   "author": "Nikolay Miroshnichenko",
@@ -49,7 +49,7 @@
       "label": "Instagram",
       "selectionLabel": "Instagram (personal account, unofficial)",
       "detailLabel": "Instagram DMs",
-      "blurb": "Instagram DMs for a personal account, using your instagram.com session.",
+      "blurb": "Chat with your agent over Instagram DMs. No Business account, no Meta app.",
       "aliases": [
         "ig"
       ],

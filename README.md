@@ -1,7 +1,9 @@
 # openclaw-instagram
 
-Instagram direct messages as a channel for [OpenClaw](https://github.com/openclaw/openclaw) agents. It works with a
-**personal** Instagram account: no Business or Creator account, no Facebook Page, no Meta app review.
+Talk to your [OpenClaw](https://github.com/openclaw/openclaw) agent over Instagram DMs. No Business or Creator
+account, no Facebook Page, no Meta app review: it works with a **personal** Instagram account.
+
+This plugin is the chat channel: people on your access list message the account, and the agent answers there.
 
 The plugin talks to the same endpoints as instagram.com, signed in with your own browser session. Nothing else has
 to run next to the Gateway.

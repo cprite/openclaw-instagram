@@ -5,7 +5,7 @@ import { setInstagramRuntime } from "./src/runtime.js";
 export default defineChannelPluginEntry({
   id: "instagram",
   name: "Instagram",
-  description: "Instagram direct messages for a personal account, using your instagram.com session.",
+  description: "Talk to your agent over Instagram DMs. No Business account, no Meta app: a personal account is enough.",
   plugin: instagramPlugin,
   setRuntime: setInstagramRuntime,
 });

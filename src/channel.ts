@@ -25,7 +25,7 @@ const meta = {
   selectionLabel: "Instagram (personal account, unofficial)",
   docsPath: "/channels/instagram",
   docsLabel: "instagram",
-  blurb: "Instagram DMs for a personal account, using your instagram.com session.",
+  blurb: "Chat with your agent over Instagram DMs. No Business account, no Meta app.",
   order: 90,
   detailLabel: "Instagram DMs",
   systemImage: "camera",
