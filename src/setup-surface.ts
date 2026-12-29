@@ -1,5 +1,5 @@
 import { DEFAULT_ACCOUNT_ID } from "openclaw/plugin-sdk/routing";
-import type { ChannelSetupDmPolicy, ChannelSetupWizard } from "openclaw/plugin-sdk/setup";
+import type { ChannelSetupDmPolicy, ChannelSetupWizard, WizardPrompter } from "openclaw/plugin-sdk/setup";
 import {
   createAllowFromSection,
   createStandardChannelSetupStatus,
@@ -12,7 +12,9 @@ import { promptResolvedAllowFrom } from "openclaw/plugin-sdk/setup-runtime";
 import { resolveInstagramAccount } from "./accounts.js";
 import { isNumericInstagramId, normalizeInstagramAllowEntry } from "./normalize.js";
 import {
+  applyInstagramToolsMode,
   describeCookieExportProblem,
+  type InstagramToolsMode,
   readInstagramCookieExport,
   instagramSetupAdapter,
 } from "./setup-core.js";
@@ -113,6 +115,52 @@ const instagramDmPolicy: ChannelSetupDmPolicy = createTopLevelChannelDmPolicy({
   },
 });
 
+function currentToolsMode(cfg: CoreConfig): InstagramToolsMode {
+  if (!cfg.channels?.[CHANNEL_ID]?.tools?.enabled) {
+    return "off";
+  }
+  const server = (cfg as { mcp?: { servers?: Record<string, { toolFilter?: unknown }> } }).mcp?.servers?.instagram;
+  return server?.toolFilter ? "read" : "all";
+}
+
+/** Chatting needs nothing else. This step optionally adds tools so the agent can also look things up or act. */
+async function promptInstagramTools(cfg: CoreConfig, prompter: WizardPrompter): Promise<CoreConfig> {
+  const current = currentToolsMode(cfg);
+  const mode = await prompter.select<InstagramToolsMode>({
+    message: "Also give the agent Instagram tools? (Chatting works without them.)",
+    options: [
+      { value: "off", label: "No, chat only" },
+      { value: "read", label: "Lookups only", hint: "profiles, posts, comments, followers, search" },
+      {
+        value: "all",
+        label: "Everything",
+        hint: "also reads all chats, likes, follows, comments, publishes and deletes",
+      },
+    ],
+    initialValue: current,
+  });
+  if (mode === current) {
+    return cfg;
+  }
+  const applied = applyInstagramToolsMode(cfg, mode);
+  if (applied.problem) {
+    await prompter.note(applied.problem, "Instagram tools");
+    return cfg;
+  }
+  if (mode !== "off") {
+    await prompter.note(
+      [
+        "Added the MCP server \"instagram\" (Open Instagram API) to this config.",
+        "The Gateway starts its local API with the stored login, so the cookies are not copied anywhere.",
+        "Everyone on the access list can make the agent use these tools; there is no approval step.",
+        'The agent needs a tool profile that shows MCP tools ("messaging" or "coding", not "minimal").',
+      ].join("\n"),
+      "Instagram tools",
+    );
+  }
+  return applied.cfg;
+}
+
 export const instagramSetupWizard: ChannelSetupWizard = {
   channel,
   status: createStandardChannelSetupStatus({
@@ -198,7 +246,7 @@ export const instagramSetupWizard: ChannelSetupWizard = {
         ].join("\n"),
         "Instagram login",
       );
-      return;
+      return { cfg: await promptInstagramTools(cfg as CoreConfig, prompter) };
     }
     let next = cfg;
     let loginWorks = false;
@@ -242,7 +290,7 @@ export const instagramSetupWizard: ChannelSetupWizard = {
         );
       }
     }
-    return { cfg: next };
+    return { cfg: await promptInstagramTools(next as CoreConfig, prompter) };
   },
   completionNote: {
     title: "Instagram: next steps",

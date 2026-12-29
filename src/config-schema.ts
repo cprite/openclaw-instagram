@@ -33,6 +33,10 @@ const instagramChannelConfigUiHints = {
     label: "Instagram Status Reactions",
     help: "Show the agent's progress as a reaction on the sender's message: thinking, tools, web, warning, refused (default on). Each change is one more action on the account.",
   },
+  tools: {
+    label: "Instagram Tools",
+    help: "Run Open Instagram API with the stored login so the agent can use Instagram tools through the instagram MCP server.",
+  },
   minSendGapMs: {
     label: "Instagram Minimum Send Gap",
     help: "Minimum pause between two outgoing messages, in milliseconds (default 1500).",
@@ -55,6 +59,14 @@ const InstagramConfigSchema = z
     respondToRequests: z.boolean().optional(),
     markSeen: z.boolean().optional(),
     statusReactions: z.boolean().optional(),
+    tools: z
+      .object({
+        enabled: z.boolean().optional(),
+        port: z.number().int().min(1).max(65535).optional(),
+        command: z.string().optional(),
+      })
+      .strict()
+      .optional(),
     minSendGapMs: z.number().int().min(0).optional(),
     catchUpMinutes: z.number().min(0).optional(),
     textChunkLimit: z.number().int().min(100).optional(),

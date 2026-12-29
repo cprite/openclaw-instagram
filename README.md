@@ -4,6 +4,7 @@ Talk to your [OpenClaw](https://github.com/openclaw/openclaw) agent over Instagr
 account, no Facebook Page, no Meta app review: it works with a **personal** Instagram account.
 
 This plugin is the chat channel: people on your access list message the account, and the agent answers there.
+The setup can also give the agent tools to look things up and act on Instagram.
 
 The plugin talks to the same endpoints as instagram.com, signed in with your own browser session. Nothing else has
 to run next to the Gateway.
@@ -44,6 +45,9 @@ is outside ClawHub. In a script, answer with flags: `--accept-capabilities`, plu
    The setup asks for the path of the export, checks the login and shows `Signed in as @name`. The cookies go
    into OpenClaw's secret storage; the config only holds a reference to them. Then it asks who may message the agent. Type usernames; they
    are turned into Instagram's numeric messaging ids, and the ids are shown.
+
+   Last, it asks whether the agent should also get Instagram tools, see
+   [Instagram tools for the agent](#instagram-tools-for-the-agent).
 
 4. When the setup asks about administration from chat, choose **Set up my operator account** and enter your id
    from the previous step if the agent should be able to set reminders and scheduled jobs for you.
@@ -172,21 +176,40 @@ are refused.
 
 ## Instagram tools for the agent
 
-The plugin itself only lets the agent chat. To let it look things up or act on Instagram (profiles, posts,
-followers, likes, publishing), add the MCP server of
-[Open Instagram API](https://github.com/cprite/open-instagram-api) and filter its tools:
+The channel itself only lets the agent chat. The setup can also give it Instagram tools (profiles, posts,
+comments, followers, search, and optionally likes, follows, publishing and chats). It asks:
 
-```json5
-mcp: { servers: { instagram: {
-  command: "uvx",
-  args: ["open-instagram-api", "mcp"],
-  toolFilter: { include: ["search", "get_profile", "get_user_media", "get_followers", "get_post", "get_comments"] },
-} } }
+```
+Also give the agent Instagram tools? (Chatting works without them.)
+  No, chat only
+  Lookups only     profiles, posts, comments, followers, search
+  Everything       also reads all chats, likes, follows, comments, publishes and deletes
 ```
 
-The `minimal` tool profile hides MCP tools; use `messaging` or `coding`. There is no approval step for write tools
-on most runtimes, so every sender you allow can make the agent use whatever tools you include. Leave the tools that
-read other chats out unless the agent talks only to you.
+With flags: `openclaw channels add --channel instagram --instagram-tools read` (`off`, `read` or `all`).
+
+The tools come from [Open Instagram API](https://github.com/cprite/open-instagram-api), which needs
+[uv](https://docs.astral.sh/uv/) (`uvx`) or an installed `open-instagram-api` on the Gateway host. What the setup
+changes:
+
+- `channels.instagram.tools.enabled: true`. The Gateway then runs Open Instagram API as its own child process on
+  `127.0.0.1:8791` and hands it the stored login over a pipe. The cookies are not copied to a second place, and the
+  process ends with the Gateway.
+- an entry `mcp.servers.instagram` that points the agent's tools at that local API. It contains no login. In
+  "lookups only" it carries a tool filter with the 11 lookup tools.
+
+Things to know:
+
+- There is no approval step for these tools on most runtimes, so every sender on the access list can make the agent
+  use whatever you enabled. "Everything" is for an agent that answers you alone.
+- "Lookups only" leaves out the tools that read chats, so one sender cannot ask about another sender's messages.
+- The agent needs a tool profile that shows MCP tools: `messaging` or `coding`, not `minimal`.
+
+| Key              | Default                  | Meaning                                              |
+| ---------------- | ------------------------ | ---------------------------------------------------- |
+| `tools.enabled`  | `false`                  | Run Open Instagram API with the stored login.        |
+| `tools.port`     | `8791`                   | Port of the local API on 127.0.0.1.                  |
+| `tools.command`  | `uvx open-instagram-api` | Program to run instead, for example a venv install.  |
 
 ## Development
 

@@ -5,10 +5,12 @@ import { defineChannelSetupContract } from "openclaw/plugin-sdk/channel-setup";
 import { createPatchedAccountSetupAdapter, type ChannelSetupAdapter } from "openclaw/plugin-sdk/setup-runtime";
 import { resolveStateDir } from "openclaw/plugin-sdk/state-paths";
 import { resolveInstagramAccount } from "./accounts.js";
+import { DEFAULT_TOOLS_PORT, buildInstagramMcpServer, resolveToolsCommand } from "./api-server.js";
 import { CHANNEL_ID, type CoreConfig } from "./types.js";
 import { parseCookieExport } from "./web/session.js";
 
-export type InstagramSetupInput = { name?: string; cookiesFile?: string; allowFrom?: string[] };
+export type InstagramToolsMode = "off" | "read" | "all";
+export type InstagramSetupInput = { name?: string; cookiesFile?: string; allowFrom?: string[]; instagramTools?: string };
 
 export function instagramCredentialsDir(): string {
   return path.join(resolveStateDir(), "credentials", CHANNEL_ID);
@@ -66,11 +68,57 @@ export function removeLegacyInstagramCookieCopy(): boolean {
   return true;
 }
 
-export const instagramSetupAdapter: ChannelSetupAdapter<InstagramSetupInput> = {
-  ...createPatchedAccountSetupAdapter<InstagramSetupInput>({
+export function parseInstagramToolsMode(value: string | undefined): InstagramToolsMode | undefined {
+  const mode = value?.trim().toLowerCase();
+  return mode === "off" || mode === "read" || mode === "all" ? mode : undefined;
+}
+
+/**
+ * Switches the agent's Instagram tools on or off: `channels.instagram.tools` makes the Gateway run Open Instagram
+ * API with the stored login, and `mcp.servers.instagram` gives the agent its tools ("read" = lookups only).
+ * Returns the reason when the tools cannot be switched on.
+ */
+export function applyInstagramToolsMode(
+  cfg: CoreConfig,
+  mode: InstagramToolsMode,
+  launcher: { command: string; args: string[] } | null = resolveToolsCommand(cfg.channels?.[CHANNEL_ID]?.tools),
+): { cfg: CoreConfig; problem?: string } {
+  const channel = cfg.channels?.[CHANNEL_ID] ?? {};
+  const servers = { ...((cfg as { mcp?: { servers?: Record<string, unknown> } }).mcp?.servers ?? {}) };
+  if (mode === "off") {
+    delete servers.instagram;
+    return {
+      cfg: {
+        ...cfg,
+        channels: { ...cfg.channels, [CHANNEL_ID]: { ...channel, tools: { ...channel.tools, enabled: false } } },
+        mcp: { ...(cfg as { mcp?: object }).mcp, servers },
+      } as CoreConfig,
+    };
+  }
+  if (!launcher) {
+    return {
+      cfg,
+      problem:
+        'Instagram tools need "uvx" (install uv: https://docs.astral.sh/uv/) or an installed "open-instagram-api". Nothing was changed.',
+    };
+  }
+  servers.instagram = buildInstagramMcpServer({ launcher, port: channel.tools?.port ?? DEFAULT_TOOLS_PORT, mode });
+  return {
+    cfg: {
+      ...cfg,
+      channels: { ...cfg.channels, [CHANNEL_ID]: { ...channel, tools: { ...channel.tools, enabled: true } } },
+      mcp: { ...(cfg as { mcp?: object }).mcp, servers },
+    } as CoreConfig,
+  };
+}
+
+const baseSetupAdapter = createPatchedAccountSetupAdapter<InstagramSetupInput>({
     channelKey: CHANNEL_ID,
     ensureChannelEnabled: true,
     validateInput: ({ cfg, accountId, input }) => {
+      if (input.instagramTools !== undefined && !parseInstagramToolsMode(input.instagramTools)) {
+        return "--instagram-tools takes off, read or all";
+      }
       if (input.cookiesFile) {
         return describeCookieExportProblem(input.cookiesFile) ?? null;
       }
@@ -85,7 +133,22 @@ export const instagramSetupAdapter: ChannelSetupAdapter<InstagramSetupInput> = {
         ...(allowFrom.length > 0 ? { dmPolicy: "allowlist", allowFrom } : {}),
       };
     },
-  }),
+});
+
+export const instagramSetupAdapter: ChannelSetupAdapter<InstagramSetupInput> = {
+  ...baseSetupAdapter,
+  applyAccountConfig: (params) => {
+    const next = baseSetupAdapter.applyAccountConfig(params) as CoreConfig;
+    const mode = parseInstagramToolsMode(params.input.instagramTools);
+    if (!mode) {
+      return next;
+    }
+    const applied = applyInstagramToolsMode(next, mode);
+    if (applied.problem) {
+      throw new Error(applied.problem);
+    }
+    return applied.cfg;
+  },
   singleAccountKeysToMove: [],
 };
 
@@ -96,6 +159,13 @@ export const instagramSetupContract = defineChannelSetupContract({
       cli: {
         flags: "--cookies-file <path>",
         description: "Cookie export of instagram.com (JSON or cookies.txt) for the account",
+      },
+    },
+    instagramTools: {
+      kind: "string",
+      cli: {
+        flags: "--instagram-tools <off|read|all>",
+        description: "Instagram tools for the agent: off, read (lookups only) or all",
       },
     },
   },

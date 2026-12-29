@@ -129,15 +129,31 @@ export const instagramPlugin: ChannelPlugin<ResolvedInstagramAccount> = createCh
         const { monitorInstagramProvider } = await import("./channel-runtime.js");
         await runPassiveAccountLifecycle({
           abortSignal: ctx.abortSignal,
-          start: async () =>
-            await monitorInstagramProvider({
+          start: async () => {
+            const monitor = await monitorInstagramProvider({
               accountId: account.accountId,
               config: ctx.cfg as CoreConfig,
               runtime: ctx.runtime,
               abortSignal: ctx.abortSignal,
               statusSink,
-            }),
-          stop: async (monitor) => {
+            });
+            let tools: { stop: () => Promise<void> } | undefined;
+            if (account.config.tools?.enabled) {
+              const { startInstagramToolsServer } = await import("./api-server.js");
+              const { readFileSync } = await import("node:fs");
+              tools = startInstagramToolsServer({
+                cookies: account.cookies ?? readFileSync(account.cookiesFile, "utf8"),
+                config: account.config.tools,
+                log: {
+                  info: (message) => ctx.log?.info?.(`[${account.accountId}] ${message}`),
+                  warn: (message) => ctx.log?.warn?.(`[${account.accountId}] ${message}`),
+                },
+              });
+            }
+            return { monitor, tools };
+          },
+          stop: async ({ monitor, tools }) => {
+            await tools?.stop();
             await monitor.stop();
           },
         });
