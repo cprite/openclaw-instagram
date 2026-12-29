@@ -1,9 +1,25 @@
 {
   "compilerOptions": {
-    "target": "ES2023", "module": "NodeNext", "moduleResolution": "NodeNext",
-    "outDir": "dist", "rootDir": ".", "strict": true, "skipLibCheck": true,
-    "declaration": false, "types": ["node"]
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "outDir": "dist",
+    "rootDir": ".",
+    "strict": true,
+    "skipLibCheck": true,
+    "declaration": false,
+    "types": [
+      "node"
+    ]
   },
-  "include": ["index.ts", "setup-entry.ts", "src/**/*.ts"],
-  "exclude": ["src/**/*.test.ts", "src/test-support/**"]
+  "include": [
+    "index.ts",
+    "setup-entry.ts",
+    "secret-contract-api.ts",
+    "src/**/*.ts"
+  ],
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/test-support/**"
+  ]
 }

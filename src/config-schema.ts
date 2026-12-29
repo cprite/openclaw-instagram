@@ -1,5 +1,6 @@
 import { DmPolicySchema, buildChannelConfigSchema } from "openclaw/plugin-sdk/channel-config-schema";
 import type { ChannelConfigUiHint } from "openclaw/plugin-sdk/core";
+import { buildSecretInputSchema, registerSensitiveConfigSchema } from "openclaw/plugin-sdk/secret-input";
 import { z } from "zod";
 
 const instagramChannelConfigUiHints = {
@@ -11,9 +12,14 @@ const instagramChannelConfigUiHints = {
     label: "Instagram DM Policy",
     help: 'Who gets an answer: "allowlist" (default) answers only the ids in allowFrom, "pairing" sends unknown senders a pairing code, "open" answers everyone, "disabled" nobody.',
   },
+  cookies: {
+    label: "Instagram Cookies",
+    help: "The instagram.com cookies of the account. The guided setup stores them in OpenClaw's secret storage and leaves a reference here.",
+    sensitive: true,
+  },
   cookiesFile: {
     label: "Instagram Cookies File",
-    help: "Path to a cookie export of instagram.com (JSON or cookies.txt) for the account. Defaults to credentials/instagram/cookies.json in the OpenClaw state directory.",
+    help: "Alternative to the stored cookies: path to a cookie export of instagram.com (JSON or cookies.txt) that you manage yourself.",
   },
   respondToRequests: {
     label: "Instagram Answer Message Requests",
@@ -41,6 +47,7 @@ const InstagramConfigSchema = z
   .object({
     name: z.string().optional(),
     enabled: z.boolean().optional(),
+    cookies: registerSensitiveConfigSchema(buildSecretInputSchema().optional()),
     cookiesFile: z.string().optional(),
     dangerouslyAllowNameMatching: z.boolean().optional(),
     dmPolicy: DmPolicySchema.optional().default("allowlist"),

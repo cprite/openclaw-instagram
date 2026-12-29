@@ -39,8 +39,8 @@ is outside ClawHub. In a script, answer with flags: `--accept-capabilities`, plu
    openclaw channels add
    ```
 
-   The setup asks for the path of the export, copies it into the OpenClaw state folder (readable by you only),
-   checks the login and shows `Signed in as @name`. Then it asks who may message the agent. Type usernames; they
+   The setup asks for the path of the export, checks the login and shows `Signed in as @name`. The cookies go
+   into OpenClaw's secret storage; the config only holds a reference to them. Then it asks who may message the agent. Type usernames; they
    are turned into Instagram's numeric messaging ids, and the ids are shown.
 
 4. When the setup asks about administration from chat, choose **Set up my operator account** and enter your id
@@ -119,7 +119,8 @@ All keys live under `channels.instagram`.
 
 | Key                 | Default                                          | Meaning                                                   |
 | ------------------- | ------------------------------------------------ | --------------------------------------------------------- |
-| `cookiesFile`       | `~/.openclaw/credentials/instagram/cookies.json` | Cookie export for the account.                            |
+| `cookies`           | set by the setup                                 | The account's cookies as a [SecretRef](https://docs.openclaw.ai/gateway/secrets). |
+| `cookiesFile`       | none                                             | Alternative: path of a cookie export file you manage yourself. |
 | `dmPolicy`          | `allowlist`                                      | See [Who the agent answers](#who-the-agent-answers).      |
 | `allowFrom`         | empty                                            | Numeric messaging ids that may talk to the agent.         |
 | `respondToRequests` | `false`                                          | Answer message requests.                                  |
@@ -128,12 +129,26 @@ All keys live under `channels.instagram`.
 | `minSendGapMs`      | `1500`                                           | Minimum pause between two outgoing messages.              |
 | `catchUpMinutes`    | `10`                                             | At start, also answer messages from the last N minutes.   |
 
+## Where the login is kept
+
+The setup puts the cookies into OpenClaw's secret storage as a write-only entry and leaves a reference in
+`channels.instagram.cookies`. No copy stays in the state folder, the config holds no cookie values, and
+`openclaw secrets audit` covers the field. You can point the reference at another secret provider
+(1Password, Vault, an environment variable) like any other OpenClaw credential.
+
+OpenClaw's own store is protected by file permissions, not encrypted; see its secrets documentation.
+
+The plugin writes `credentials/instagram/session.json` next to it: a device id and the cookie values Instagram
+changes while the session runs. The login cookie itself is never written there.
+
+Upgrading from 0.2: run the setup again with a cookie export. The old copy in `credentials/instagram/cookies.json`
+is removed the first time the Gateway starts with the stored login. Until then the old file keeps working.
+
 ## Session lifetime
 
-The plugin keeps rotated cookie values in `credentials/instagram/session.json`. When Instagram ends the session,
-the channel reports `Instagram session is not logged in` and stops answering. Export the cookies again and run
-`openclaw channels add --channel instagram --cookies-file <path>`. Sessions that only read and reply have lasted for
-weeks in testing, while bursts of account changes have ended them within a day.
+When Instagram ends the session, the channel reports `Instagram session is not logged in` and stops answering.
+Export the cookies again and run `openclaw channels add --channel instagram --cookies-file <path>`. Sessions that
+only read and reply have lasted for weeks in testing, while bursts of account changes have ended them within a day.
 
 ## Limit what the agent can do
 

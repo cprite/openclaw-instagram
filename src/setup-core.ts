@@ -1,10 +1,11 @@
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { defineChannelSetupContract } from "openclaw/plugin-sdk/channel-setup";
 import { createPatchedAccountSetupAdapter, type ChannelSetupAdapter } from "openclaw/plugin-sdk/setup-runtime";
 import { resolveStateDir } from "openclaw/plugin-sdk/state-paths";
-import { CHANNEL_ID } from "./types.js";
+import { resolveInstagramAccount } from "./accounts.js";
+import { CHANNEL_ID, type CoreConfig } from "./types.js";
 import { parseCookieExport } from "./web/session.js";
 
 export type InstagramSetupInput = { name?: string; cookiesFile?: string; allowFrom?: string[] };
@@ -43,36 +44,46 @@ export function describeCookieExportProblem(file: string): string | undefined {
   return undefined;
 }
 
-/** Copies a cookie export into the OpenClaw state directory, readable by the owner only. */
-export function importInstagramCookies(file: string): string {
-  const source = expandInstagramPath(file);
-  const target = defaultInstagramCookiesFile();
-  if (source !== target) {
-    mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
-    copyFileSync(source, target);
+/**
+ * Reads a cookie export and returns the instagram.com cookies in the compact form the channel stores:
+ * `{"name":"value"}`. The setup puts this text into `channels.instagram.cookies`, and OpenClaw moves it into its
+ * secret storage and leaves a reference in the config.
+ */
+export function readInstagramCookieExport(file: string): string {
+  return JSON.stringify(parseCookieExport(readFileSync(expandInstagramPath(file), "utf8")));
+}
+
+/**
+ * Earlier versions kept a copy of the export in the state directory. Once the login is in secret storage that
+ * copy is only a second place the cookies can leak from.
+ */
+export function removeLegacyInstagramCookieCopy(): boolean {
+  const legacy = defaultInstagramCookiesFile();
+  if (!existsSync(legacy)) {
+    return false;
   }
-  chmodSync(target, 0o600);
-  return target;
+  rmSync(legacy, { force: true });
+  return true;
 }
 
 export const instagramSetupAdapter: ChannelSetupAdapter<InstagramSetupInput> = {
   ...createPatchedAccountSetupAdapter<InstagramSetupInput>({
     channelKey: CHANNEL_ID,
     ensureChannelEnabled: true,
-    validateInput: ({ input }) => {
+    validateInput: ({ cfg, accountId, input }) => {
       if (input.cookiesFile) {
         return describeCookieExportProblem(input.cookiesFile) ?? null;
       }
-      return existsSync(defaultInstagramCookiesFile())
+      return resolveInstagramAccount({ cfg: cfg as CoreConfig, accountId }).configured
         ? null
         : "Instagram needs a cookie export: pass --cookies-file <path>";
     },
     buildPatch: (input) => {
-      if (input.cookiesFile) {
-        importInstagramCookies(input.cookiesFile);
-      }
       const allowFrom = (input.allowFrom ?? []).map((entry) => entry.trim()).filter(Boolean);
-      return allowFrom.length > 0 ? { dmPolicy: "allowlist", allowFrom } : {};
+      return {
+        ...(input.cookiesFile ? { cookies: readInstagramCookieExport(input.cookiesFile) } : {}),
+        ...(allowFrom.length > 0 ? { dmPolicy: "allowlist", allowFrom } : {}),
+      };
     },
   }),
   singleAccountKeysToMove: [],

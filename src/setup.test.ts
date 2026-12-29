@@ -1,12 +1,13 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { listInstagramAccountIds } from "./accounts.js";
 import {
   defaultInstagramCookiesFile,
+  readInstagramCookieExport,
+  removeLegacyInstagramCookieCopy,
   describeCookieExportProblem,
-  importInstagramCookies,
   instagramSetupAdapter,
 } from "./setup-core.js";
 import { instagramSetupWizard, resolveInstagramAllowFromEntries } from "./setup-surface.js";
@@ -80,12 +81,18 @@ describe("instagram setup", () => {
     expect(describeCookieExportProblem(`"${file}"`)).toBeUndefined();
   });
 
-  it("imports the export into the state directory for the owner only", () => {
-    const stored = importInstagramCookies(writeExport("full.json", FULL_EXPORT));
-    expect(stored).toBe(defaultInstagramCookiesFile());
-    expect(stored.startsWith(path.join(dir, "state"))).toBe(true);
-    expect(JSON.parse(readFileSync(stored, "utf8"))).toHaveLength(3);
-    expect(statSync(stored).mode & 0o777).toBe(0o600);
+  it("turns an export into the compact cookie text that goes into secret storage", () => {
+    const text = readInstagramCookieExport(writeExport("full.json", FULL_EXPORT));
+    expect(JSON.parse(text)).toEqual({ sessionid: "sid", ds_user_id: "42", csrftoken: "csrf" });
+  });
+
+  it("removes the cookie copy older versions kept in the state directory", () => {
+    expect(removeLegacyInstagramCookieCopy()).toBe(false);
+    const legacy = defaultInstagramCookiesFile();
+    mkdirSync(path.dirname(legacy), { recursive: true });
+    writeFileSync(legacy, "[]");
+    expect(removeLegacyInstagramCookieCopy()).toBe(true);
+    expect(existsSync(legacy)).toBe(false);
   });
 
   it("flag-driven setup refuses a bad export and stores a good one with the access list", () => {
@@ -107,8 +114,11 @@ describe("instagram setup", () => {
       dmPolicy: "allowlist",
       allowFrom: ["123456789012345"],
     });
+    // The cookies sit in the config field that OpenClaw moves into secret storage; nothing is copied to disk.
+    expect(JSON.parse(String(cfg.channels?.instagram?.cookies))).toMatchObject({ sessionid: "sid" });
+    expect(existsSync(defaultInstagramCookiesFile())).toBe(false);
     expect(listInstagramAccountIds(cfg)).toEqual(["default"]);
-    expect(validate()).toBeNull();
+    expect(instagramSetupAdapter.validateInput?.({ cfg, accountId: "default", input: {} })).toBeNull();
   });
 
   it("reports the channel as unconfigured until a login is stored", async () => {
@@ -117,8 +127,12 @@ describe("instagram setup", () => {
     });
     const cfg: CoreConfig = { channels: { instagram: {} } };
     expect(await status({ cfg })).toMatchObject({ configured: false });
-    importInstagramCookies(writeExport("full.json", FULL_EXPORT));
-    expect(await status({ cfg })).toMatchObject({ configured: true });
+    const stored: CoreConfig = {
+      channels: { instagram: { cookies: { source: "store", provider: "default", id: "CHANNEL_SETUP_TEST" } } },
+    };
+    expect(await status({ cfg: stored })).toMatchObject({ configured: true });
+    const inline: CoreConfig = { channels: { instagram: { cookies: '{"sessionid":"sid"}' } } };
+    expect(await status({ cfg: inline })).toMatchObject({ configured: true });
   });
 
   it("normalizes usernames from handles and profile links", () => {

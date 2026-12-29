@@ -12,9 +12,8 @@ import { promptResolvedAllowFrom } from "openclaw/plugin-sdk/setup-runtime";
 import { resolveInstagramAccount } from "./accounts.js";
 import { isNumericInstagramId, normalizeInstagramAllowEntry } from "./normalize.js";
 import {
-  defaultInstagramCookiesFile,
   describeCookieExportProblem,
-  importInstagramCookies,
+  readInstagramCookieExport,
   instagramSetupAdapter,
 } from "./setup-core.js";
 import { CHANNEL_ID, type CoreConfig } from "./types.js";
@@ -40,7 +39,15 @@ type AllowFromResolution = { input: string; resolved: boolean; id: string | null
 
 function openDirect(cfg: CoreConfig, accountId?: string): InstagramDirect {
   const account = resolveInstagramAccount({ cfg, accountId });
-  return new InstagramDirect(new InstagramWebSession({ cookiesFile: account.cookiesFile, stateFile: account.stateFile }));
+  return new InstagramDirect(
+    new InstagramWebSession({ cookies: account.cookies, cookiesFile: account.cookiesFile, stateFile: account.stateFile }),
+  );
+}
+
+/** In the CLI a login that already sits in secret storage cannot be read back, so Instagram cannot be asked. */
+function canReachInstagram(cfg: CoreConfig, accountId?: string): boolean {
+  const account = resolveInstagramAccount({ cfg, accountId });
+  return account.configured && (account.cookiesSource === "file" || Boolean(account.cookies));
 }
 
 function parseAllowFromId(raw: string): string | null {
@@ -82,7 +89,7 @@ const instagramDmPolicy: ChannelSetupDmPolicy = createTopLevelChannelDmPolicy({
     const allowFrom = await promptResolvedAllowFrom({
       prompter,
       existing: account.config.allowFrom ?? [],
-      token: account.configured ? account.cookiesFile : null,
+      token: canReachInstagram(cfg as CoreConfig, accountId) ? "available" : null,
       message: ALLOW_FROM_MESSAGE,
       placeholder: ALLOW_FROM_PLACEHOLDER,
       label: ALLOW_FROM_TITLE,
@@ -131,8 +138,8 @@ export const instagramSetupWizard: ChannelSetupWizard = {
       "You need a cookie export of instagram.com:",
       "1. Sign in to instagram.com in a desktop browser.",
       '2. Export the site\'s cookies to a file with a cookie extension ("Cookie-Editor" or "Get cookies.txt LOCALLY").',
-      "3. Give the path of that file in the next step. It is copied into the OpenClaw state folder,",
-      "   readable by you only, and you can delete the download afterwards.",
+      "3. Give the path of that file in the next step. The cookies go into OpenClaw's secret storage,",
+      "   and you can delete the download afterwards.",
       DOCS,
     ],
     shouldShow: ({ cfg, accountId }) => !resolveInstagramAccount({ cfg: cfg as CoreConfig, accountId }).configured,
@@ -149,20 +156,21 @@ export const instagramSetupWizard: ChannelSetupWizard = {
       keepPrompt: () => "An Instagram login is already stored. Keep it?",
       currentValue: ({ cfg, accountId }) => {
         const account = resolveInstagramAccount({ cfg: cfg as CoreConfig, accountId });
-        return account.configured ? account.cookiesFile : undefined;
+        if (!account.configured) {
+          return undefined;
+        }
+        return account.cookiesSource === "secret" ? "stored in OpenClaw's secret storage" : account.cookiesFile;
       },
       validate: ({ value }) => describeCookieExportProblem(value),
-      applySet: async ({ cfg, value }) => {
-        const stored = importInstagramCookies(value);
-        return patchTopLevelChannelConfigSection({
+      applySet: async ({ cfg, value }) =>
+        patchTopLevelChannelConfigSection({
           cfg,
           channel,
           enabled: true,
-          // The export now lives in the default location, so an older custom path would point at stale cookies.
-          ...(stored === defaultInstagramCookiesFile() ? { clearFields: ["cookiesFile"] } : {}),
-          patch: {},
-        });
-      },
+          // OpenClaw moves this value into its secret storage when the setup is saved.
+          clearFields: ["cookiesFile"],
+          patch: { cookies: readInstagramCookieExport(value) },
+        }),
     },
   ],
   allowFrom: createAllowFromSection({
@@ -179,6 +187,17 @@ export const instagramSetupWizard: ChannelSetupWizard = {
   finalize: async ({ cfg, accountId, prompter }) => {
     const account = resolveInstagramAccount({ cfg: cfg as CoreConfig, accountId });
     if (!account.configured) {
+      return;
+    }
+    if (!canReachInstagram(cfg as CoreConfig, accountId)) {
+      await prompter.note(
+        [
+          "The stored Instagram login was kept. It sits in secret storage, so this setup cannot check it.",
+          "Check the connection with: openclaw channels status --probe",
+          "To add people by username, run the setup again with a fresh cookie export.",
+        ].join("\n"),
+        "Instagram login",
+      );
       return;
     }
     let next = cfg;

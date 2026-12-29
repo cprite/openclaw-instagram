@@ -63,7 +63,7 @@ export async function monitorInstagramProvider(
   const runtime: RuntimeEnv = resolveLoggerBackedRuntime(opts.runtime, core.logging.getChildLogger());
   const logger = core.logging.getChildLogger({ channel: CHANNEL_ID, accountId: account.accountId });
   if (!account.configured) {
-    throw new Error(`Instagram is not configured (no cookie export at ${account.cookiesFile}).`);
+    throw new Error("Instagram is not configured: run `openclaw channels add` and choose Instagram.");
   }
   const direct = opts.direct ?? instagramDirectFor(cfg, account.accountId);
   const monitorAbort = new AbortController();

@@ -1,10 +1,14 @@
 import type { OpenClawConfig } from "openclaw/plugin-sdk/config-contracts";
+import type { SecretInput } from "openclaw/plugin-sdk/secret-input";
 
 export const CHANNEL_ID = "instagram" as const;
 
 export type InstagramChannelConfig = {
   name?: string;
   enabled?: boolean;
+  /** The instagram.com cookies as a secret: a SecretRef, or the export text itself. */
+  cookies?: SecretInput;
+  /** Alternative to `cookies`: path of a cookie export file. */
   cookiesFile?: string;
   dangerouslyAllowNameMatching?: boolean;
   dmPolicy?: "pairing" | "allowlist" | "open" | "disabled";

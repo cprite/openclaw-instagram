@@ -1,5 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
-import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import path from "node:path";
 
 const APP_ID = "936619743392459";
 const ASBD_ID = "359341";
@@ -52,12 +54,24 @@ type PageTokens = {
 type PersistedState = {
   deviceId: string;
   viewerFbid?: string;
+  /** Cookie values Instagram changed since the export, without the login cookie itself. */
   cookies?: Record<string, string>;
+  /** Fingerprint of the login the rotated cookies belong to; they are dropped when the export changes. */
+  sessionKey?: string;
   docIds?: Record<string, string>;
 };
 
+/** The login cookie stays where the operator put it (secret storage or the export file), never in the state file. */
+const LOGIN_COOKIE = "sessionid";
+
+function sessionFingerprint(sessionId: string): string {
+  return createHash("sha256").update(sessionId).digest("hex").slice(0, 16);
+}
+
 export type InstagramSessionOptions = {
-  cookiesFile: string;
+  /** Cookie export text (any supported format). Takes precedence over `cookiesFile`. */
+  cookies?: string;
+  cookiesFile?: string;
   stateFile: string;
   fetchImpl?: typeof fetch;
   now?: () => number;
@@ -69,6 +83,15 @@ export function parseCookieExport(text: string): Record<string, string> {
   const trimmed = text.trim();
   if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
     const parsed = JSON.parse(trimmed) as unknown;
+    if (!Array.isArray(parsed) && !Array.isArray((parsed as { cookies?: unknown }).cookies)) {
+      // The compact form this plugin stores: { name: value }.
+      for (const [name, value] of Object.entries(parsed as Record<string, unknown>)) {
+        if (typeof value === "string") {
+          cookies[name] = value;
+        }
+      }
+      return cookies;
+    }
     const list = Array.isArray(parsed) ? parsed : ((parsed as { cookies?: unknown[] }).cookies ?? []);
     for (const entry of list as Array<{ name?: string; value?: string; domain?: string }>) {
       if (entry?.name && typeof entry.value === "string" && (entry.domain ?? "instagram.com").includes("instagram.com")) {
@@ -117,14 +140,21 @@ export class InstagramWebSession {
     this.state = existsSync(options.stateFile)
       ? (JSON.parse(readFileSync(options.stateFile, "utf8")) as PersistedState)
       : { deviceId: randomUUID() };
-    const exported = parseCookieExport(readFileSync(options.cookiesFile, "utf8"));
-    const rotated = this.state.cookies ?? {};
-    this.cookies =
-      rotated.sessionid && rotated.sessionid === exported.sessionid ? { ...exported, ...rotated } : exported;
-    delete this.cookies.rur;
-    if (!this.cookies.sessionid) {
-      throw new InstagramWebError(`No instagram.com "sessionid" cookie in ${options.cookiesFile}.`);
+    const source = options.cookies ?? (options.cookiesFile ? readFileSync(options.cookiesFile, "utf8") : "");
+    const exported = parseCookieExport(source);
+    if (!exported[LOGIN_COOKIE]) {
+      throw new InstagramWebError(
+        options.cookies !== undefined || !options.cookiesFile
+          ? 'No instagram.com "sessionid" cookie in the stored Instagram login.'
+          : `No instagram.com "sessionid" cookie in ${options.cookiesFile}.`,
+      );
     }
+    const { [LOGIN_COOKIE]: _legacyLogin, ...rotated } = this.state.cookies ?? {};
+    // Older state files carried the login cookie; it is dropped on the next save.
+    const sameLogin =
+      this.state.sessionKey === sessionFingerprint(exported[LOGIN_COOKIE]) || _legacyLogin === exported[LOGIN_COOKIE];
+    this.cookies = sameLogin ? { ...exported, ...rotated } : exported;
+    delete this.cookies.rur;
   }
 
   get deviceId(): string {
@@ -161,7 +191,10 @@ export class InstagramWebSession {
 
   private saveState(): void {
     const tmp = `${this.options.stateFile}.tmp`;
-    writeFileSync(tmp, JSON.stringify({ ...this.state, cookies: this.cookies }), { mode: 0o600 });
+    mkdirSync(path.dirname(this.options.stateFile), { recursive: true, mode: 0o700 });
+    const { [LOGIN_COOKIE]: login, ...cookies } = this.cookies;
+    const state: PersistedState = { ...this.state, cookies, sessionKey: login ? sessionFingerprint(login) : undefined };
+    writeFileSync(tmp, JSON.stringify(state), { mode: 0o600 });
     chmodSync(tmp, 0o600);
     renameSync(tmp, this.options.stateFile);
   }

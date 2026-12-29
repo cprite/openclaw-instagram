@@ -1,6 +1,6 @@
 {
   "name": "openclaw-instagram",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Instagram direct messages as an OpenClaw channel. Works with a personal Instagram account through your instagram.com session: no Business account, Facebook Page or Meta app.",
   "type": "module",
   "license": "MIT",

@@ -88,7 +88,11 @@ export const instagramPlugin: ChannelPlugin<ResolvedInstagramAccount> = createCh
       resolveAllowFrom: ({ cfg, accountId }) =>
         resolveInstagramAccount({ cfg: cfg as CoreConfig, accountId }).config.allowFrom,
       describeAccount: (account) =>
-        describeAccountSnapshot({ account, configured: account.configured, extra: { cookiesFile: account.cookiesFile } }),
+        describeAccountSnapshot({
+          account,
+          configured: account.configured,
+          extra: account.cookiesSource === "file" ? { cookiesFile: account.cookiesFile } : { cookies: account.cookiesSource },
+        }),
     },
     agentPrompt: {
       messageToolHints: () => [
@@ -113,7 +117,13 @@ export const instagramPlugin: ChannelPlugin<ResolvedInstagramAccount> = createCh
         const account = ctx.account;
         const statusSink = createAccountStatusSink(ctx);
         if (!account.configured) {
-          throw new Error(`Instagram is not configured (no cookie export at ${account.cookiesFile}).`);
+          throw new Error("Instagram is not configured: run `openclaw channels add` and choose Instagram.");
+        }
+        if (account.cookiesSource === "secret" && account.cookies) {
+          const { removeLegacyInstagramCookieCopy } = await import("./setup-core.js");
+          if (removeLegacyInstagramCookieCopy()) {
+            ctx.log?.info?.(`[${account.accountId}] removed the old cookie copy from the state folder; the login is in secret storage`);
+          }
         }
         ctx.log?.info?.(`[${account.accountId}] starting Instagram provider`);
         const { monitorInstagramProvider } = await import("./channel-runtime.js");

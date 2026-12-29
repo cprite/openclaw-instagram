@@ -72,13 +72,50 @@
           },
           "defaultTo": {
             "type": "string"
+          },
+          "cookies": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "provider",
+                  "id"
+                ],
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "env",
+                      "file",
+                      "exec",
+                      "store"
+                    ]
+                  },
+                  "provider": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
           }
         }
       },
       "uiHints": {
+        "cookies": {
+          "label": "Instagram cookies",
+          "sensitive": true
+        },
         "cookiesFile": {
-          "label": "Instagram cookies file",
-          "placeholder": "~/.openclaw/credentials/instagram/cookies.json"
+          "label": "Instagram cookies file (alternative)",
+          "placeholder": "~/instagram-cookies.json"
         }
       }
     }

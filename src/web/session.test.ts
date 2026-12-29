@@ -72,7 +72,32 @@ describe("instagram web session", () => {
     expect(call?.headers["X-CSRFToken"]).toBe("csrf-2");
     expect(call?.headers.Cookie).toContain("sessionid=sid-1");
     expect(call?.headers.Cookie).not.toContain("other=");
-    expect(JSON.parse(readFileSync(stateFile, "utf8")).cookies.csrftoken).toBe("csrf-2");
+    const state = JSON.parse(readFileSync(stateFile, "utf8"));
+    expect(state.cookies.csrftoken).toBe("csrf-2");
+    // The login cookie never goes into the state file, only a fingerprint of it.
+    expect(JSON.stringify(state)).not.toContain("sid-1");
+    expect(state.sessionKey).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it("takes cookies from text, keeps rotated values for the same login and drops them for a new one", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "openclaw-instagram-"));
+    directories.push(dir);
+    // The state folder does not exist yet: nothing else creates it once the cookies live in secret storage.
+    const stateFile = path.join(dir, "credentials", "instagram", "session.json");
+    const fetchImpl = (async () =>
+      new Response(INBOX_HTML, { status: 200, headers: { "set-cookie": "csrftoken=csrf-2; Path=/" } })) as typeof fetch;
+    const first = new InstagramWebSession({
+      cookies: '{"sessionid":"sid-1","csrftoken":"csrf-1"}',
+      stateFile,
+      fetchImpl,
+      sleep: async () => {},
+    });
+    await first.bootstrap();
+    const same = new InstagramWebSession({ cookies: '{"sessionid":"sid-1","csrftoken":"csrf-1"}', stateFile });
+    expect(same.cookieHeader()).toContain("csrftoken=csrf-2");
+    const other = new InstagramWebSession({ cookies: '{"sessionid":"sid-9","csrftoken":"csrf-9"}', stateFile });
+    expect(other.cookieHeader()).toContain("csrftoken=csrf-9");
+    expect(() => new InstagramWebSession({ cookies: '{"csrftoken":"x"}', stateFile })).toThrow(/sessionid/);
   });
 
   it("reloads page tokens once when Instagram says they are stale", async () => {
