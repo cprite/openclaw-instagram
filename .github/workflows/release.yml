@@ -103,8 +103,8 @@ jobs:
           echo "${out}"
           # A version that is still in ClawHub's security scan is not in the public list yet, so a second run
           # tries again. ClawHub refuses that, and the first attempt still decides the release.
-          if [ "${code}" -ne 0 ] && echo "${out}" | grep -q "is already staged by publish attempt"; then
-            echo "::notice::This version is already waiting in ClawHub's scan; nothing to do."
+          if [ "${code}" -ne 0 ] && echo "${out}" | grep -qE "is already staged by publish attempt|Version [^ ]+ already exists"; then
+            echo "::notice::ClawHub already has this version (published or still in its scan); nothing to do."
             exit 0
           fi
           exit "${code}"
