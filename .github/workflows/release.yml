@@ -82,5 +82,5 @@ jobs:
           npx --yes clawhub@0.28.3 package publish ./package
           --source-repo "${{ github.repository }}"
           --source-commit "${{ github.sha }}"
-          --source-ref "${{ github.ref_name }}"
+          --source-ref "${{ github.ref }}"
           --changelog "Release ${{ needs.build.outputs.version }}"
