@@ -155,6 +155,10 @@ export class InstagramWebSession {
       this.state.sessionKey === sessionFingerprint(exported[LOGIN_COOKIE]) || _legacyLogin === exported[LOGIN_COOKIE];
     this.cookies = sameLogin ? { ...exported, ...rotated } : exported;
     delete this.cookies.rur;
+    if (_legacyLogin !== undefined) {
+      // Rewrite a state file from an older version now, not at the next cookie change, so the login leaves the disk.
+      this.saveState();
+    }
   }
 
   get deviceId(): string {

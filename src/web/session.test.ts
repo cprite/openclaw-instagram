@@ -121,4 +121,19 @@ describe("instagram web session", () => {
     const { session } = sessionWith(fetchImpl);
     await expect(session.bootstrap()).rejects.toBeInstanceOf(InstagramSessionExpiredError);
   });
+
+  it("removes the login cookie from a state file written by an older version as soon as it starts", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "openclaw-instagram-"));
+    directories.push(dir);
+    const stateFile = path.join(dir, "session.json");
+    writeFileSync(
+      stateFile,
+      JSON.stringify({ deviceId: "d-1", cookies: { sessionid: "sid-1", csrftoken: "csrf-7" } }),
+    );
+    const session = new InstagramWebSession({ cookies: '{"sessionid":"sid-1","csrftoken":"csrf-1"}', stateFile });
+    expect(session.cookieHeader()).toContain("csrftoken=csrf-7");
+    const state = readFileSync(stateFile, "utf8");
+    expect(state).not.toContain("sid-1");
+    expect(JSON.parse(state)).toMatchObject({ deviceId: "d-1", cookies: { csrftoken: "csrf-7" } });
+  });
 });

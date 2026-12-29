@@ -1,6 +1,6 @@
 {
   "name": "openclaw-instagram",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Talk to your OpenClaw agent over Instagram DMs. No Business account, no Facebook Page, no Meta app review: it works with a personal Instagram account.",
   "type": "module",
   "license": "MIT",
