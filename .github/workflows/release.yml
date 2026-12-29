@@ -78,9 +78,19 @@ jobs:
           name: package
       - run: tar xzf ./*.tgz
       - name: Publish the built package to ClawHub
-        run: >
-          npx --yes clawhub@0.28.3 package publish ./package
-          --source-repo "${{ github.repository }}"
-          --source-commit "${{ github.sha }}"
-          --source-ref "${{ github.ref }}"
-          --changelog "Release ${{ needs.build.outputs.version }}"
+        run: |
+          set +e
+          out="$(npx --yes clawhub@0.28.3 package publish ./package \
+            --source-repo "${{ github.repository }}" \
+            --source-commit "${{ github.sha }}" \
+            --source-ref "${{ github.ref }}" \
+            --changelog "Release ${{ needs.build.outputs.version }}" 2>&1)"
+          code=$?
+          echo "${out}"
+          # A version that is still in ClawHub's security scan is not in the public list yet, so a second run
+          # tries again. ClawHub refuses that, and the first attempt still decides the release.
+          if [ "${code}" -ne 0 ] && echo "${out}" | grep -q "is already staged by publish attempt"; then
+            echo "::notice::This version is already waiting in ClawHub's scan; nothing to do."
+            exit 0
+          fi
+          exit "${code}"
