@@ -1,6 +1,9 @@
 name: release
 # Publishes to npm and ClawHub when the version in package.json is one the registry does not have yet.
 # Both use trusted publishing (GitHub's identity token), so no registry token is stored in this repository.
+#
+# ClawHub only trusts runs that were started by a manual dispatch, not by a push. So a push that touches
+# package.json does one thing: it starts this same workflow again as a dispatch, and that run publishes.
 on:
   push:
     branches: [main]
@@ -9,10 +12,21 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: release
+  group: release-${{ github.event_name }}
   cancel-in-progress: false
 jobs:
+  start:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Start the release run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run release.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}"
   build:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.plan.outputs.version }}
