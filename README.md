@@ -103,7 +103,6 @@ shown as a reaction on that message, and each new state replaces the previous on
 | 💭       | Thinking                                   |
 | ⚙️       | Running a tool                             |
 | 🌐       | Searching or reading the web               |
-| ⏳       | Still working after a long time            |
 | ✂️       | Shortening a long conversation so it fits  |
 | ⚠️       | The turn failed                            |
 | 🚫       | An action was refused or needs an approval |

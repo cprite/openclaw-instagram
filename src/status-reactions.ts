@@ -13,12 +13,15 @@ export const INSTAGRAM_STATUS_EMOJIS = {
   concierge: "⚙️",
   done: "✅",
   error: "⚠️",
-  stallSoft: "⏳",
-  stallHard: "⏳",
+  // A long turn keeps the reaction of what it is doing; the "still working" timers are switched off below.
+  stallSoft: "💭",
+  stallHard: "💭",
   compacting: "✂️",
 } as const;
 
 const PROHIBITED_EMOJI = "🚫";
+/** Longest delay a timer accepts (about 24 days): no turn lasts that long, so the stall marks never show. */
+const NO_STALL_MS = 2_147_483_647;
 
 /**
  * Shows the agent's progress as a reaction on the incoming message. Every change is a write on the Instagram
@@ -76,7 +79,7 @@ export function createInstagramStatusReactions(params: {
     initialEmoji: INSTAGRAM_STATUS_EMOJIS.queued,
     emojis: INSTAGRAM_STATUS_EMOJIS,
     // Short tasks should still show each step, so states are held back only briefly before they are sent.
-    timing: { debounceMs: 150 },
+    timing: { debounceMs: 150, stallSoftMs: NO_STALL_MS, stallHardMs: NO_STALL_MS },
     onError: params.onError,
   });
 

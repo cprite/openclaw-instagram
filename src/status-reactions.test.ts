@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createInstagramStatusReactions } from "./status-reactions.js";
 import type { InstagramDirect } from "./web/dm.js";
 
@@ -99,5 +99,18 @@ describe("instagram status reactions", () => {
     await settle();
     expect(errors).toHaveLength(1);
     expect(calls.map((call) => call.emoji)).toEqual(["⚙️"]);
+  });
+
+  it("keeps the current reaction during a long turn instead of a waiting mark", async () => {
+    vi.useFakeTimers();
+    try {
+      const { direct, calls } = fakeDirect();
+      const status = reactions(direct);
+      void status.controller.setTool("exec");
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(calls).toEqual([{ emoji: "⚙️", remove: false }]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
