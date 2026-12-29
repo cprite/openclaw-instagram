@@ -17,6 +17,13 @@ openclaw plugins install npm:openclaw-instagram
 
 Needs OpenClaw 2026.12.21 or newer.
 
+OpenClaw warns about packages that are not reviewed on ClawHub and wants your consent to the plugin's capabilities.
+In a script, pass both answers as flags:
+
+```bash
+openclaw plugins install npm:openclaw-instagram --force --accept-capabilities
+```
+
 ## Setup
 
 1. Sign in to instagram.com in a desktop browser with the account the agent should use.
