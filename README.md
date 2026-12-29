@@ -11,18 +11,22 @@ to run next to the Gateway.
 
 ## Install
 
+From [ClawHub](https://clawhub.ai):
+
+```bash
+openclaw plugins install clawhub:@cprite/openclaw-instagram
+```
+
+Or from npm:
+
 ```bash
 openclaw plugins install npm:openclaw-instagram
 ```
 
 Needs OpenClaw 2026.12.21 or newer.
 
-OpenClaw warns about packages that are not reviewed on ClawHub and wants your consent to the plugin's capabilities.
-In a script, pass both answers as flags:
-
-```bash
-openclaw plugins install npm:openclaw-instagram --force --accept-capabilities
-```
+OpenClaw asks for your consent to the plugin's capabilities, and for an npm install it also warns that the source
+is outside ClawHub. In a script, answer with flags: `--accept-capabilities`, plus `--force` for npm.
 
 ## Setup
 
